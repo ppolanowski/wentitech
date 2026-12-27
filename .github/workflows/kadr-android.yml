@@ -27,6 +27,7 @@ jobs:
           sleep 2
           node tests/app.e2e.cjs
           node tests/hold.e2e.cjs
+          node tests/map.e2e.cjs
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 20

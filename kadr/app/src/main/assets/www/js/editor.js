@@ -1,32 +1,37 @@
 // Edytor: jedna aktywna linijka naraz, żeby klawiatura w telefonie działała pewnie nawet przy 120 stronach.
-import { h, btn, ibtn, icon, fill, menu, sheet, toast, nn, field } from './lib.js';
+import { h, btn, ibtn, icon, fill, menu, sheet, toast, nn, field, chips } from './lib.js';
 import { app, saveProject, saveState, logWords } from './store.js';
 import { TYPES, UPPER, block, isHeading, isUpper, isTransition, scenes, cast, speaker, words, stats, layout, fromFountain, toFountain, COLS } from './script.js';
 import { setFocus } from './prompts.js';
+import { docMap, thumbs } from './map.js';
 
 const ORDER = ['h', 'a', 'c', 'd', 'p', 't'];
 const EMPTY = { a: 'c', c: 'a', d: 'a', p: 'd', h: 'a', t: 'a', s: 'h', n: 'a' };
 const PH = { h: 'WN. MIEJSCE – PORA', a: 'Co widzimy?', c: 'KTO MÓWI?', d: 'Kwestia', p: 'jak, w dwóch słowach', t: 'CIĘCIE DO:', s: 'AKT', n: 'Notatka dla siebie. Nie trafi do druku.' };
 const SG = { 'WN.': 'wn', 'PL.': 'wn', 'INT.': 'wn', 'EXT.': 'wn', '(OFF)': 'off', '(ZZA KADRU)': 'zzakadru' };
+const WIDE = { h: 32, a: 34, c: 20, d: 23, p: 17, t: 34, s: 24, n: 40 }; // znaki w linijce na telefonie
 const TIMES = ['DZIEŃ', 'NOC', 'ŚWIT', 'ZMIERZCH', 'CHWILĘ PÓŹNIEJ'];
 
 export function editor(ctx, goto) {
   const p = app.p, els = new Map(); let cur = null, ta = null, hist = [], redo = [], burst = 0, nl = false;
   if (!p.blocks.length) p.blocks.push(block('h', ''));
   const idx = (id) => p.blocks.findIndex((b) => b.id === id), at = (id) => p.blocks[idx(id)];
-  const paper = h('div', { class: 'paper', lang: 'pl' }), scroll = h('div', { class: 'view edit' }, paper);
+  const paper = h('div', { class: 'paper', lang: 'pl' }), tail = h('div', { class: 'tail' }, h('span', {}, 'Koniec tekstu'), btn('Pisz dalej', () => onward(), { kind: 'soft', icon: 'pisz', help: 'dalej' })), scroll = h('div', { class: 'view edit' }, paper, tail);
+  let scn = [], pgs = new Map(), npg = 1; // sceny i strony do belki „gdzie jestem”
+  const place = (i) => { let s = null, n = 0; for (const x of scn) { if (x.at > i) break; s = x; n++; } const b = p.blocks[i]; let q; for (let j = i; j >= 0 && !(q = pgs.get(p.blocks[j].id)); j--); return { n, of: scn.length, x: s?.x || b?.x || 'Początek', page: `str. ${q || 1} z ${npg}` }; };
+  const map = docMap({ scroll, blocks: () => p.blocks, el: (id) => els.get(id), place, open: () => jump() });
   const sug = h('div', { class: 'sug' }), types = h('div', { class: 'types', role: 'toolbar', 'aria-label': 'Rodzaj linijki' }), info = h('button', { type: 'button', class: 'info', 'data-help': 'strony', onclick: pages });
   const dock = h('div', { class: 'dock' }, sug, types);
   const keep = (e) => e.preventDefault(); // nie oddawaj klawiatury przy dotknięciu paska
 
-  const paint = (el, b) => { el.className = 'blk t-' + b.t + (b.id === cur ? ' cur' : ''); el.dataset.id = b.id; if (b.id !== cur) { el.textContent = b.x || ''; if (!b.x) el.dataset.ph = PH[b.t]; else delete el.dataset.ph; } };
+  const paint = (el, b) => { el.className = 'blk t-' + b.t + (b.id === cur ? ' cur' : ''); el.dataset.id = b.id; el.dataset.help = 'typ.' + b.t; if (b.id !== cur) { el.textContent = b.x || ''; if (!b.x) el.dataset.ph = PH[b.t]; else delete el.dataset.ph; } el.style.containIntrinsicBlockSize = `auto ${Math.ceil((b.x.length || 1) / WIDE[b.t]) * 1.42 + (b.t === 'h' ? 0.7 : 0)}em`; };
   const make = (b) => { const el = h('div', {}); els.set(b.id, el); paint(el, b); return el; };
-  const render = () => { els.clear(); fill(paper, p.blocks.map(make)); };
+  const render = () => { els.clear(); fill(paper, p.blocks.map(make)); paper.classList.toggle('long', p.blocks.length > 500); };
 
   function mark() { hist.push({ b: [...p.blocks], id: cur, c: ta?.selectionStart || 0 }); if (hist.length > 80) hist.shift(); redo = []; burst = 0; bars(); }
   function travel(from, to) { if (!from.length) return; to.push({ b: [...p.blocks], id: cur, c: ta?.selectionStart || 0 }); const s = from.pop(); cur = null; ta = null; p.blocks = [...s.b]; render(); if (s.id && at(s.id)) activate(s.id, s.c); touch(); bars(); }
   let tI; const touch = () => { saveProject(); clearTimeout(tI); tI = setTimeout(count, 700); };
-  const count = () => { const s = stats(p.blocks); info.textContent = `${s.pages} str. · ${s.words.toLocaleString('pl')} ${s.words === 1 ? 'słowo' : 'sł.'}`; };
+  const count = () => { const s = stats(p.blocks); scn = p.blocks.flatMap((b, at) => (b.t === 'h' ? [{ at, x: b.x.trim() || 'Bez nagłówka' }] : [])); pgs = new Map(); const lay = layout(p.blocks); npg = lay.length; lay.forEach((rows, i) => rows.forEach((r) => r?.id && !pgs.has(r.id) && pgs.set(r.id, i + 1))); map.draw(); info.textContent = `${s.pages} str. · ${s.words.toLocaleString('pl')} ${s.words === 1 ? 'słowo' : 'sł.'}`; };
   const set = (id, o) => { const i = idx(id); p.blocks[i] = { ...p.blocks[i], ...o }; return p.blocks[i]; };
 
   function commit() { // zamyka aktywną linijkę
@@ -46,7 +51,7 @@ export function editor(ctx, goto) {
   const size = () => { if (ta) { ta.style.height = '0'; ta.style.height = ta.scrollHeight + 'px'; } };
   function insert(i, list) { p.blocks.splice(i, 0, ...list); const ref = p.blocks[i - 1] ? els.get(p.blocks[i - 1].id) : null, n = list.map(make); ref ? ref.after(...n) : paper.prepend(...n); }
   function drop(id) { const i = idx(id); p.blocks.splice(i, 1); els.get(id).remove(); els.delete(id); }
-  function retype(t) { if (!cur) return; mark(); const id = cur, c = ta.selectionStart; let x = at(id).x; if (t === 'p') x = x.replace(/^\(|\)$/g, ''); set(id, { t, x }); const el = els.get(id); el.className = 'blk cur t-' + t; ta.placeholder = PH[t]; ta.autocapitalize = UPPER.has(t) ? 'characters' : 'sentences'; if (ta.value !== x) ta.value = x; ta.setSelectionRange(c, c); size(); touch(); bars(); }
+  function retype(t) { if (!cur) return; mark(); const id = cur, c = ta.selectionStart; let x = at(id).x; if (t === 'p') x = x.replace(/^\(|\)$/g, ''); set(id, { t, x }); const el = els.get(id); el.className = 'blk cur t-' + t; el.dataset.help = 'typ.' + t; ta.placeholder = PH[t]; ta.autocapitalize = UPPER.has(t) ? 'characters' : 'sentences'; if (ta.value !== x) ta.value = x; ta.setSelectionRange(c, c); size(); touch(); bars(); }
 
   function enter() {
     const b = at(cur), pos = ta.selectionStart, L = ta.value.slice(0, pos), R = ta.value.slice(ta.selectionEnd);
@@ -85,7 +90,7 @@ export function editor(ctx, goto) {
     t.addEventListener('paste', (e) => { const x = e.clipboardData?.getData('text/plain') || ''; if (!/\n/.test(x.trim())) return; e.preventDefault(); const l = fromFountain(x).blocks; if (!l.length) return; mark(); const i = idx(cur), id = cur, blank = !at(id).x.trim(); insert(i + 1, l); activate(l[l.length - 1].id); if (blank) drop(id); touch(); toast(`Wklejono ${nn(l.length, 'linijkę', 'linijki', 'linijek')}.`, ['Cofnij', () => travel(hist, redo)]); });
     t.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.tagName !== 'TEXTAREA' && ta === t && !document.hidden) leave(); }, 120));
   }
-  function leave() { ta?.blur(); commit(); document.body.classList.remove('typing'); bars(); }
+  function leave() { ta?.blur(); commit(); document.body.classList.remove('typing'); bars(); map.sync(); }
 
   // ---------- Pasek ----------
   const put = (x) => { mark(); ta.value = x; set(cur, { x }); size(); ta.setSelectionRange(x.length, x.length); touch(); };
@@ -104,9 +109,10 @@ export function editor(ctx, goto) {
     fill(types, h('div', { class: 'seg scroll' }, ORDER.map((k) => h('button', { type: 'button', class: t === k ? 'on' : '', 'data-help': 'typ.' + k, 'aria-pressed': String(t === k), onpointerdown: keep, onclick: () => retype(k) }, TYPES[k].name))), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Cofnij', disabled: !hist.length, onpointerdown: keep, onclick: () => travel(hist, redo) }, icon('undo', 22)), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Ponów', disabled: !redo.length, onpointerdown: keep, onclick: () => travel(redo, hist) }, icon('redo', 22)), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Schowaj klawiaturę', onclick: leave }, icon('down', 22)));
     suggest();
   }
-  paper.addEventListener('click', (e) => {
-    if (!getSelection().isCollapsed) return; const el = e.target.closest?.('.blk');
-    if (!el) { const l = p.blocks[p.blocks.length - 1]; if (e.clientY > paper.lastElementChild.getBoundingClientRect().bottom) l.x.trim() ? addAt(p.blocks.length, block(TYPES[l.t].next)) : activate(l.id); return; }
+  const onward = () => { const l = p.blocks[p.blocks.length - 1]; l.x.trim() ? addAt(p.blocks.length, block(TYPES[l.t].next)) : activate(l.id); };
+  scroll.addEventListener('click', (e) => {
+    if (!getSelection().isCollapsed || e.target.closest('.tail')) return; const el = e.target.closest?.('.blk');
+    if (!el) { if (e.clientY > paper.lastElementChild.getBoundingClientRect().bottom) onward(); return; }
     if (el.dataset.id === cur) return; const r = document.caretRangeFromPoint?.(e.clientX, e.clientY); activate(el.dataset.id, r && el.contains(r.startContainer) && r.startContainer.nodeType === 3 ? r.startOffset : undefined);
   });
   const addAt = (i, b) => { mark(); insert(i, [b]); activate(b.id); touch(); };
@@ -116,18 +122,33 @@ export function editor(ctx, goto) {
   function more() {
     const pos = here(), id = cur;
     menu('Edytor', [
-      ['flag', 'Przejdź do sceny', jump], ['eye', 'Podgląd stron', pages, null, 'strony'], ['plus', 'Wstaw akt lub teaser', () => addAt(pos, block('s', '')), null, 'typ.s'], ['pisz', 'Wstaw notatkę dla siebie', () => addAt(pos, block('n', '')), null, 'typ.n'],
+      ['search', 'Szukaj i zamień', find, null, 'szukaj'], ['flag', 'Przejdź do sceny', jump, null, 'gdzie'], ['eye', 'Podgląd całości', pages, 'Miniatury wszystkich stron albo tekst jak w PDF.', 'strony'], ['plus', 'Wstaw akt lub teaser', () => addAt(pos, block('s', '')), null, 'typ.s'], ['pisz', 'Wstaw notatkę dla siebie', () => addAt(pos, block('n', '')), null, 'typ.n'],
       ['kadr', 'Zaprojektuj kadr do tej sceny', () => { location.hash = 'kadr'; }, null, 'kadrsceny'], ['blokada', 'Utknięcie w tym miejscu', () => { location.hash = 'blokada'; }],
       id && at(id) && ['trash', 'Usuń tę linijkę', () => { mark(); const i = idx(id); commit(); drop(id); if (!p.blocks.length) insert(0, [block('a')]); activate((p.blocks[i - 1] || p.blocks[0]).id); touch(); }],
       ['file', 'Tryb źródła (Fountain)', source, 'Cały scenariusz jako zwykły tekst. Wygodne do dużych przeróbek.', 'zrodlo'], ['gear', app.s.head === 'int' ? 'Nagłówki: INT. / EXT.' : 'Nagłówki: WN. / PL.', () => { app.s.head = app.s.head === 'int' ? 'pl' : 'int'; saveState(); bars(); toast('Podpowiedzi zmienione na ' + (app.s.head === 'int' ? 'INT. / EXT.' : 'WN. / PL.')); }, null, 'wn'],
     ]);
   }
-  function jump() { sheet('Sceny', (close) => { const l = scenes(p.blocks); return l.length ? h('div', { class: 'list' }, l.map((s) => h('button', { type: 'button', class: 'li', onclick: () => { close(); reveal(s.id); } }, h('b', { class: 'num' }, String(s.n)), h('span', {}, s.head.x || 'Bez nagłówka', s.head.card?.sum && h('small', {}, s.head.card.sum))))) : h('p', { class: 'mute' }, 'Nie ma jeszcze scen.'); }); }
+  function jump() { sheet('Sceny', (close) => { const l = scenes(p.blocks), y = scroll.getBoundingClientRect().top + 60, on = [...l].reverse().find((s) => els.get(s.id)?.getBoundingClientRect().top < y)?.id; return l.length ? h('div', { class: 'list' }, l.map((s) => h('button', { type: 'button', class: 'li' + (s.id === on ? ' on' : ''), 'data-help': 'gdzie', onclick: () => { close(); reveal(s.id); } }, h('b', { class: 'num' }, String(s.n)), h('span', {}, s.head.x || 'Bez nagłówka', s.head.card?.sum && h('small', {}, s.head.card.sum))))) : h('p', { class: 'mute' }, 'Nie ma jeszcze scen.'); }); }
   function source() { leave(); sheet('Fountain', (close) => { const t = h('textarea', { class: 'inp mono source', value: toFountain({ blocks: p.blocks }), spellcheck: false, 'aria-label': 'Źródło' }); return [t, h('div', { class: 'row end' }, btn('Anuluj', close, { kind: 'ghost' }), btn('Zastosuj', () => { mark(); const old = new Map(p.blocks.filter((b) => b.card).map((b) => [b.x, b.card])); p.blocks = fromFountain(t.value).blocks.map((b) => (b.t === 'h' && old.has(b.x) ? { ...b, card: { ...old.get(b.x), ...b.card } } : b)); if (!p.blocks.length) p.blocks = [block('h')]; render(); touch(); close(); }))]; }, { full: true }); }
-  function pages() { commit(); sheet('Podgląd stron', () => { const pg = layout(p.blocks); return [h('p', { class: 'mute' }, 'Strona scenariusza to mniej więcej minuta filmu.'), pg.slice(0, 150).map((rows, i) => h('div', { class: 'pg' }, h('small', {}, i ? i + 1 + '.' : ''), h('pre', {}, rows.map((r) => (r ? ' '.repeat(r.col) + r.s : '')).join('\n') || ' ')))]; }, { full: true }); }
+  function find() {
+    leave(); let q = '', to = ''; const list = h('div', { class: 'list' }), all = h('div', {}), esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    sheet('Szukaj i zamień', (close) => {
+      const draw = () => {
+        const re = q.trim() && new RegExp(esc(q.trim()), 'giu'), hit = re ? p.blocks.filter((b) => b.x.search(re) >= 0) : [], n = re ? hit.reduce((a, b) => a + b.x.match(re).length, 0) : 0; let s = 0; const no = new Map(p.blocks.map((b) => [b.id, b.t === 'h' ? ++s : s]));
+        fill(list, hit.slice(0, 80).map((b) => { const i = b.x.search(re), L = q.trim().length, from = Math.max(0, i - 24); return h('button', { type: 'button', class: 'li', onclick: () => { close(); reveal(b.id); } }, h('b', { class: 'num' }, String(no.get(b.id) || '–')), h('span', {}, h('div', {}, from ? '…' : '', b.x.slice(from, i), h('mark', {}, b.x.slice(i, i + L)), b.x.slice(i + L, i + L + 60)))); }), re && !n && h('p', { class: 'mute' }, 'Nie ma tego w scenariuszu.'));
+        fill(all, n > 0 && btn(`Zamień wszędzie (${n})`, () => {
+          mark(); p.blocks = p.blocks.map((b) => { const v = UPPER.has(b.t) ? to.toLocaleUpperCase('pl') : to, x = b.x.replace(re, () => v); return x === b.x ? b : { ...b, x }; }); render(); touch(); bars(); close(); toast(`Zamieniono: ${n}.`, ['Cofnij', () => travel(hist, redo)]);
+        }, { kind: 'soft', help: 'szukaj' }));
+      };
+      const f = field('Szukaj', '', (v) => { q = v; draw(); }, { ph: 'imię, miejsce, słowo', cap: 'none', help: 'szukaj' }); setTimeout(() => f.input.focus(), 60);
+      return [f, field('Zamień na', '', (v) => { to = v; }, { cap: 'none', hint: 'Zamieniam dokładnie wpisane litery. Odmienione formy, na przykład „Tomka”, zamień osobno.', help: 'szukaj' }), all, list];
+    }, { full: true });
+  }
+  function pages() { commit(); const y = scroll.getBoundingClientRect().top + 60, first = p.blocks.find((b) => els.get(b.id)?.getBoundingClientRect().bottom > y); count(); const now = (pgs.get(first?.id) || 1) - 1; let mode = 'mini'; sheet('Podgląd całości', (close) => { const box = h('div', { class: 'stack' }), draw = () => fill(box, mode === 'mini' ? thumbs(layout(p.blocks).slice(0, 300), now, (id) => { close(); if (id) reveal(id); }) : text()); draw(); requestAnimationFrame(() => box.querySelector('.on')?.scrollIntoView({ block: 'center' })); return [chips([['mini', 'Miniatury'], ['tekst', 'Tekst jak w PDF']], mode, (v) => { mode = v; draw(); }, { help: () => 'strony' }), box]; }, { full: true }); }
+  function text() { const pg = layout(p.blocks); return [h('p', { class: 'mute' }, 'Strona scenariusza to mniej więcej minuta filmu.'), pg.slice(0, 150).map((rows, i) => h('div', { class: 'pg' }, h('small', {}, i ? i + 1 + '.' : ''), h('pre', {}, rows.map((r) => (r ? ' '.repeat(r.col) + r.s : '')).join('\n') || ' ')))]; }
   function reveal(id) { const el = els.get(id); if (!el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
 
   render(); bars(); count(); if (goto) requestAnimationFrame(() => reveal(goto)); else { const y = app.s.scroll?.[p.id]; if (y) requestAnimationFrame(() => { scroll.scrollTop = y; }); }
   scroll.addEventListener('scroll', () => { (app.s.scroll ??= {})[p.id] = scroll.scrollTop; }, { passive: true });
-  return { head: [info, ibtn('more', 'Więcej', more)], body: [scroll, dock], leave() { commit(); clearTimeout(tI); document.body.classList.remove('typing'); const n = p.blocks.filter((b, i) => b.x.trim() || b.card?.sum || (b.t === 'h' && i === 0)); if (n.length !== p.blocks.length) { p.blocks = n; saveProject(); } saveState(); } };
+  return { head: [info, ibtn('more', 'Więcej', more)], body: [h('div', { class: 'edwrap' }, scroll, map.parts), dock], leave() { map.stop(); commit(); clearTimeout(tI); document.body.classList.remove('typing'); const n = p.blocks.filter((b, i) => b.x.trim() || b.card?.sum || (b.t === 'h' && i === 0)); if (n.length !== p.blocks.length) { p.blocks = n; saveProject(); } saveState(); } };
 }

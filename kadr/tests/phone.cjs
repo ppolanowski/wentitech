@@ -30,6 +30,18 @@ const focus = () => (sh('dumpsys window').match(/mCurrentFocus=.*/g) || []).join
     await at(p, '[data-help=film]', 3500); await until('opis', () => x(p, "!!document.querySelector('.explain')"), 5000); shot('opis'); assert.match(await x(p, "document.querySelector('[data-help=krotki]').className"), / on/, 'wybór się zmienił'); sh('input keyevent 4'); await until('zamknięty opis', () => x(p, "!document.querySelector('.sheet')"), 5000);
     const n = () => x(p, "import('/js/store.js').then((S) => S.app.s.list.length)"), n0 = await n(); await at(p, '.ptitle', 900); await until('pytanie', () => x(p, "!!document.querySelector('.sheet .row.end')"), 5000); shot('usuwanie'); await at(p, '.sheet .row.end .btn:last-child'); await until('usunięty projekt', async () => (await n()) === n0 - 1, 8000); await at(p, '.toast button'); await until('cofnięte', async () => (await n()) === n0, 8000);
   });
+  await part('przytrzymanie zwykłego tekstu otwiera kartę, cofnięcie ją zamyka', async () => {
+    const card = () => x(p, "!!document.querySelector('.explaining')"), shut = async () => { sh('input keyevent 4'); await until('zamknięta karta', async () => !(await card()), 5000); };
+    await go(p, 'dzis'); await at(p, '.week p', 3500); await until('karta na ekranie Dziś', card, 5000); shot('karta'); await shut(); assert.equal(await x(p, "location.hash.slice(1) || 'dzis'"), 'dzis');
+    await go(p, 'poradnik-obietnica'); await at(p, '.read', 3500); await until('karta w poradniku', card, 5000); await shut(); assert.match(await x(p, 'location.hash'), /poradnik-obietnica/);
+    await go(p, 'pisz'); await at(p, '.blk:nth-child(2)', 3500); await until('karta w tekście scenariusza', card, 5000); await shut();
+  });
+  await part('miniatura dokumentu przewija tekst, a na dole nie ma pustej strony', async () => {
+    await x(p, "import('/js/store.js').then(async (S) => { window.old = S.app.p.blocks; const o = []; for (let i = 0; i < 40; i++) o.push({ id: 'h' + i, t: 'h', x: 'WN. POKÓJ ' + (i + 1) }, { id: 'a' + i, t: 'a', x: 'Halina prostuje stosik kartek.' }); S.app.p.blocks = o; location.hash = 'dzis'; setTimeout(() => { location.hash = 'pisz'; }, 200); })"); await wait(1500);
+    const y = () => x(p, "document.querySelector('.edit').scrollTop"); await at(p, '.map', 120); await wait(600); assert.ok(await y() > 500, 'dotknięcie miniatury nie przewija'); shot('miniatura');
+    await x(p, "document.querySelector('.edit').scrollTop = 1e7"); await wait(500); const seen = await x(p, "[...document.querySelectorAll('.blk')].filter((b) => { const r = b.getBoundingClientRect(); return r.bottom > 160 && r.top < innerHeight; }).length"); assert.ok(seen > 4, 'na dole pusto: ' + seen);
+    await x(p, "import('/js/store.js').then((S) => { S.app.p.blocks = window.old; location.hash = 'dzis'; })"); await wait(500);
+  });
   await part('wizjer 3D rysuje w WebView', async () => { await go(p, 'kadr'); await until('wizjer 3D', () => x(p, "!!document.querySelector('.stage.ready')"), 60000); await wait(3000); shot('kadr'); const sd = await x(p, `(() => { const c = document.querySelector('.finder'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0, q = 0, k = 0; for (let i = 0; i < d.length; i += 400) { s += d[i]; q += d[i] * d[i]; k++; } return Math.sqrt(q / k - (s / k) ** 2); })()`); assert.ok(sd > 8, 'pusty wizjer'); });
   await go(p, 'poradnik'); shot('poradnik');
 
