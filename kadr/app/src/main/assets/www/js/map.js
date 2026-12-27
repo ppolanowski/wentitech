@@ -19,12 +19,12 @@ export function docMap({ scroll, blocks, el, place, open }) {
     const x0 = 5, w = W - 10, t = Math.max(0.6, k * 0.55);
     if (k < 1.5) { // długi tekst: zamiast nieczytelnych kresek jeden blok na scenę, wysokość to jej długość
       const cut = l.flatMap((b, i) => (b.t === 'h' || b.t === 's' || !i ? [i] : []));
-      cut.forEach((i, n) => { const y = tops[i] * k, z = (cut[n + 1] === undefined ? total : tops[cut[n + 1]]) * k; if (l[i].t === 's') { c.globalAlpha = 1; c.fillRect(2, y, W - 4, 2); return; } c.globalAlpha = 0.3; c.fillRect(x0 + 2, y + 0.5, w - 4, Math.max(1, z - y - (z - y > 4 ? 2 : 0.7))); });
+      cut.forEach((i, n) => { const y = tops[i] * k, z = (cut[n + 1] === undefined ? total : tops[cut[n + 1]]) * k; if (l[i].t === 's') { c.globalAlpha = 1; c.fillRect(x0, y, w, 2); return; } c.globalAlpha = 0.3; c.fillRect(x0 + 2, y + 0.5, w - 4, Math.max(1, z - y - (z - y > 4 ? 2 : 0.7))); });
       return sync();
     }
     l.forEach((b, i) => {
       const [ind, cols] = SHAPE[b.t], n = lines(b), top = tops[i] * k;
-      if (b.t === 'h' || b.t === 's') { c.globalAlpha = 1; c.fillRect(b.t === 's' ? 0 : x0, top, b.t === 's' ? W : w, Math.max(1.5, t)); return; }
+      if (b.t === 'h' || b.t === 's') { c.globalAlpha = 1; c.fillRect(x0, top, w, b.t === 's' ? 2.5 : Math.max(1.5, t)); return; }
       c.globalAlpha = b.t === 'n' ? 0.2 : 0.42;
       for (let j = 0; j < n; j++) { const len = j < n - 1 ? cols : b.x.length - cols * (n - 1); if (len > 0) c.fillRect(x0 + ind * w, top + j * k, Math.max(1.5, Math.min(1 - ind, len / 60) * w), t); }
     });
@@ -37,13 +37,13 @@ export function docMap({ scroll, blocks, el, place, open }) {
   function sync() {
     raf = 0; if (!map.isConnected || !tops.length || !blocks().length) return; if (getComputedStyle(map).color !== ink) return draw();
     const v = scroll.getBoundingClientRect(), more = scroll.scrollHeight > scroll.clientHeight + 24; map.classList.toggle('off', !more); bar.hidden = !more || scroll.scrollTop < 24;
-    const [a, i] = unit(v.top + 4), [z] = unit(v.bottom - 4), top = a * k, hh = Math.max(14, (z - a) * k); frame.style.transform = `translateY(${Math.min(top, map.clientHeight - hh)}px)`; frame.style.height = hh + 'px';
+    const [a, i] = unit(v.top + (bar.hidden ? 4 : bar.offsetHeight + 2)), [z] = unit(v.bottom - 4), top = a * k, hh = Math.max(14, (z - a) * k); frame.style.transform = `translateY(${Math.min(top, map.clientHeight - hh)}px)`; frame.style.height = hh + 'px';
     map.setAttribute('aria-valuenow', Math.round((a / total) * 100)); if (!bar.hidden) { const s = place(Math.min(blocks().length - 1, i)); num.textContent = s.n ? `${s.n}/${s.of}` : ''; name.textContent = s.x; page.textContent = s.page; }
   }
   const later = () => { raf ||= requestAnimationFrame(sync); };
   const jump = (e) => {
     const r = map.getBoundingClientRect(), u = Math.max(0, Math.min(total, (e.clientY - r.top) / k)), l = blocks(); let i = tops.findIndex((t, j) => t + lines(l[j]) + 0.8 >= u); if (i < 0) i = l.length - 1;
-    el(l[i]?.id)?.scrollIntoView({ block: 'center' }); const s = place(i); fill(tag, h('b', {}, s.n ? `${s.n}. ` : ''), s.x, h('small', {}, s.page)); tag.hidden = false; tag.style.top = Math.max(4, Math.min(r.height - 60, e.clientY - r.top - 26)) + 'px';
+    el(l[i]?.id)?.scrollIntoView({ block: 'center' }); const s = place(i); fill(tag, h('b', {}, s.n ? `${s.n}. ` : ''), s.x, h('small', {}, s.page)); tag.hidden = false; tag.style.top = Math.max(4, Math.min(r.height - 60, e.clientY - r.top - 26)) + map.offsetTop + 'px';
   };
   map.addEventListener('pointerdown', (e) => { e.preventDefault(); drag = true; map.setPointerCapture(e.pointerId); map.classList.add('drag'); jump(e); }); // preventDefault: klawiatura zostaje na miejscu
   map.addEventListener('pointermove', (e) => drag && jump(e));
