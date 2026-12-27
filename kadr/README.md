@@ -25,6 +25,7 @@ npm test                 # silnik scenariusza
 npm run podglad          # aplikacja pod http://localhost:8123
 node tests/app.e2e.cjs   # test w przeglądarce, wymaga podglądu i Playwrighta
 ./gradlew assembleDebug  # APK, wymaga Android SDK 36
+node tests/phone.cjs     # test APK na emulatorze; czyści dane Kadru na urządzeniu
 ```
 
 Cała aplikacja leży w `app/src/main/assets/www` jako zwykłe moduły JS, bez kroku budowania. `app/src/main/java` to powłoka: pliki, udostępnianie, powiadomienia, schowek.
