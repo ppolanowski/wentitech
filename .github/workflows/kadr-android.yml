@@ -51,6 +51,7 @@ jobs:
     timeout-minutes: 25
     env:
       IMG: system-images;android-34;google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/avd # avdmanager i emulator domyślnie szukają w różnych miejscach
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,10 +64,11 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           B=$ANDROID_HOME/cmdline-tools/latest/bin
           (yes || true) | $B/sdkmanager "emulator" "platform-tools" "$IMG" >/dev/null
+          mkdir -p $ANDROID_AVD_HOME
           echo no | $B/avdmanager create avd -n k -k "$IMG" -d pixel_6
           echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
           nohup $ANDROID_HOME/emulator/emulator -avd k -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 400 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          timeout 240 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { cat emulator.log; exit 1; }
       - run: npm install --no-save --no-package-lock playwright@1.56.1
       - run: APK=apk/app-debug.apk timeout 600 node tests/phone.cjs
       - uses: actions/upload-artifact@v4
