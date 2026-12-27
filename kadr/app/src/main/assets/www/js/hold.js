@@ -65,4 +65,6 @@ addEventListener('touchmove', (e) => { if (run?.tip && !run.drag && e.cancelable
 addEventListener('pointermove', (e) => { if (run && Math.hypot(e.clientX - run.x, e.clientY - run.y) > (run.drag ? 8 : run.tip ? 40 : 14)) stop(); }, true);
 for (const t of ['pointerup', 'pointercancel', 'scroll', 'blur']) addEventListener(t, (e) => { if (t === 'blur' ? e.target === window : t !== 'scroll' || !run?.tip) stop(); }, true);
 addEventListener('click', (e) => { if (eat) { eat = false; e.preventDefault(); e.stopPropagation(); } }, true); // puszczenie palca nie może wybrać opcji
-addEventListener('contextmenu', (e) => { if (typed(e.target) || e.target.closest?.('.blk,.read,pre')) return; if (run?.touch || eat) return e.preventDefault(); const a = find(e.target); if (a?.direct) { e.preventDefault(); a.fn(); } }); // prawy przycisk myszy albo klawisz menu
+// Android po pół sekundy zaznacza słowo i zabiera nam palec. Poza polami do pisania wstrzymujemy to na czas przytrzymania; mysz zaznacza normalnie.
+addEventListener('selectstart', (e) => { const n = e.target.nodeType === 3 ? e.target.parentElement : e.target; if (run?.touch && !typed(n)) e.preventDefault(); }, true);
+addEventListener('contextmenu', (e) => { if (typed(e.target)) return; if (run?.touch || eat) return e.preventDefault(); if (e.target.closest?.('.blk,.read,pre')) return; const a = find(e.target); if (a?.direct) { e.preventDefault(); a.fn(); } }); // prawy przycisk myszy albo klawisz menu

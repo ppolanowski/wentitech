@@ -35,6 +35,8 @@ const focus = () => (sh('dumpsys window').match(/mCurrentFocus=.*/g) || []).join
     await go(p, 'dzis'); await at(p, '.week p', 3500); await until('karta na ekranie Dziś', card, 5000); shot('karta'); await shut(); assert.equal(await x(p, "location.hash.slice(1) || 'dzis'"), 'dzis');
     await go(p, 'poradnik-obietnica'); await at(p, '.read', 3500); await until('karta w poradniku', card, 5000); await shut(); assert.match(await x(p, 'location.hash'), /poradnik-obietnica/);
     await go(p, 'pisz'); await at(p, '.blk:nth-child(2)', 3500); await until('karta w tekście scenariusza', card, 5000); await shut();
+    await go(p, 'projekt'); await at(p, '.field[data-help=logline] .lab', 3500); await until('karta po przytrzymaniu nazwy pola', card, 5000); await shut();
+    await at(p, '.field[data-help=logline] .inp', 3500); await wait(800); console.log('    przytrzymanie pola z tekstem otwiera kartę: ' + (await card())); shot('pole'); for (let i = 0; i < 3 && ((await card()) || /mInputShown=true/.test(sh('dumpsys input_method'))); i++) { sh('input keyevent 4'); await wait(800); }
   });
   await part('miniatura dokumentu przewija tekst, a na dole nie ma pustej strony', async () => {
     await x(p, "import('/js/store.js').then(async (S) => { window.old = S.app.p.blocks; const o = []; for (let i = 0; i < 40; i++) o.push({ id: 'h' + i, t: 'h', x: 'WN. POKÓJ ' + (i + 1) }, { id: 'a' + i, t: 'a', x: 'Halina prostuje stosik kartek.' }); S.app.p.blocks = o; location.hash = 'dzis'; setTimeout(() => { location.hash = 'pisz'; }, 200); })"); await wait(1500);
