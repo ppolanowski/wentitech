@@ -1,0 +1,9 @@
+{
+  "name": "kadr",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "podglad": "python3 -m http.server 8123 -d app/src/main/assets/www"
+  }
+}

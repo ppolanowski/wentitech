@@ -1,0 +1,72 @@
+// Laboratorium kadru: ustaw wizjer → wyślij szary kadr i prompt → porównaj i popraw → zapisz dla operatora.
+import { h, btn, ibtn, fill, chips, field, toast, sheet } from './lib.js';
+import { app, saveProject, saveState, get, put, del } from './store.js';
+import { scenes, uid } from './script.js';
+import { promptCard, library, focusScene } from './prompts.js';
+import * as D from './lab-data.js';
+import * as host from './host.js';
+import { readFile, sceneName } from './project.js';
+
+export function lab(ctx) {
+  const s = (app.s.lab = { ...D.DEFAULT, ...D.PRESETS[2].v, preset: D.PRESETS[2].id, tint: false, guides: true, model: 'gpt', ...app.s.lab });
+  if (s.scene === undefined) s.scene = null;
+  let eng = null, raf = 0, dead = false, mode = 'obrot', tab = 'kadr', aiImg = null;
+  const canvas = h('canvas', { class: 'finder', 'aria-label': 'Wizjer: przeciągnij, aby zmienić kąt', role: 'img' }), cap = h('div', { class: 'cap' }), stage = h('div', { class: 'stage' }, canvas, cap, h('p', { class: 'wait' }, 'Ustawiam światło…'));
+  const panel = h('div', { class: 'view pad labpanel' });
+  const vals = () => ({ ...s, tint: s.tint && s.palette !== 'naturalna' ? D.PALETTE.find((p) => p[0] === s.palette)[2] : null });
+  const draw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (!eng || dead) return; const c = eng.render(vals(), 960, { guides: s.guides, tint: s.tint }); const k = D.parts(s); cap.textContent = `${k.size[1]} · ${s.lens} mm · ${k.ang[0]} · ${c.dist.toFixed(1).replace('.', ',')} m`; }); };
+  const set = (o) => { Object.assign(s, o); if (!('preset' in o)) s.preset = null; saveState(); draw(); };
+  const clean = () => { eng.render(vals(), 1280, { tint: false }); const u = eng.png(); draw(); return u; };
+  const camInfo = () => eng.camera(s);
+  const ready = import('./lab3d.js').then((m) => { if (dead) return; try { eng = m.createLab(canvas); stage.classList.add('ready'); draw(); if (tab === 'prompt') show(); } catch { stage.querySelector('.wait').textContent = 'Ten telefon nie uruchomił grafiki 3D. Prompty i karta operatora działają dalej.'; } }).catch(() => { stage.querySelector('.wait').textContent = 'Nie udało się wczytać wizjera.'; });
+
+  // Gesty na wizjerze
+  let d0 = null; canvas.addEventListener('pointerdown', (e) => { d0 = { x: e.clientX, y: e.clientY, a: s.azim, p: s.pitch, px: s.px, py: s.py }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => { if (!d0) return; const r = canvas.getBoundingClientRect(), dx = (e.clientX - d0.x) / r.width, dy = (e.clientY - d0.y) / r.height; if (mode === 'obrot') set({ azim: Math.round(((d0.a - dx * 200 + 540) % 360) - 180), pitch: Math.round(Math.max(-40, Math.min(85, d0.p + dy * 90))) }); else set({ px: +Math.max(-0.8, Math.min(0.8, d0.px + dx * 2)).toFixed(2), py: +Math.max(-0.8, Math.min(0.8, d0.py - dy * 2)).toFixed(2) }); });
+  const endDrag = () => { if (d0) { d0 = null; if (tab === 'kamera') show(); } }; canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+
+  const PICK = (label, list, key, o = {}) => {
+    const why = () => (list.find((x) => x[0] === s[key]) || list[0])[3], w = o.why && h('p', { class: 'why' }, why());
+    return h('section', { class: 'opt' }, h('h4', {}, label), chips(list.map((x) => [x[0], x[1], o.sw && h('i', { class: 'sw', style: { background: `linear-gradient(90deg, ${x[2][0]} 50%, ${x[2][1]} 50%)` } })]), s[key], (v) => { set({ [key]: v }); if (w) w.textContent = why(); }), w);
+  };
+  const slide = (label, key, min, max, step, fmt) => { const o = h('output', {}, fmt(s[key])); return h('label', { class: 'slide' }, h('span', {}, label), o, h('input', { type: 'range', min, max, step, value: s[key], oninput: (e) => { set({ [key]: +e.target.value }); o.textContent = fmt(s[key]); } })); };
+  const toggle = (label, key) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: !!s[key], onchange: (e) => set({ [key]: e.target.checked ? 1 : 0, preset: s.preset }) }), h('span', {}, label));
+  const modeBtn = h('div', { class: 'seg small' }), drawMode = () => fill(modeBtn, [['obrot', 'Kąt'], ['pozycja', 'Miejsce w kadrze']].map(([k, l]) => h('button', { type: 'button', class: mode === k ? 'on' : '', 'aria-pressed': String(mode === k), onclick: () => { mode = k; drawMode(); } }, l))); drawMode();
+
+  const TABS = {
+    kadr: () => [h('section', { class: 'opt' }, h('h4', {}, 'Zacznij od legendy'), h('div', { class: 'presets' }, D.PRESETS.map((p) => h('button', { type: 'button', class: 'preset' + (s.preset === p.id ? ' on' : ''), 'aria-pressed': String(s.preset === p.id), onclick: () => { set({ ...p.v, preset: p.id }); show(); } }, h('b', {}, p.n), h('small', {}, p.s))))), s.preset && h('p', { class: 'why' }, D.PRESETS.find((p) => p.id === s.preset)?.why), PICK('Jak blisko?', D.SIZE, 'size', { why: 1 }), PICK('Miejsce', D.SET, 'set'), PICK('Kto jest w kadrze', D.PEOPLE, 'people'), PICK('Postawa', D.POSE, 'pose'), PICK('Format', D.ASPECT, 'aspect')],
+    kamera: () => [h('p', { class: 'mute' }, 'Przeciągnij palcem po wizjerze. Tryb wybierasz przełącznikiem pod obrazem.'), PICK('Ogniskowa w mm', D.LENS, 'lens', { why: 1 }), slide('Wysokość i kąt', 'pitch', -40, 85, 1, (v) => `${D.angle(v)[0]}, ${v}°`), slide('Obrót postaci', 'azim', -180, 180, 5, (v) => `${D.facing(v)[0]}, ${v}°`), slide('W poziomie', 'px', -0.8, 0.8, 0.05, (v) => (Math.abs(v) < 0.05 ? 'środek' : v < 0 ? 'w lewo' : 'w prawo')), slide('W pionie', 'py', -0.8, 0.8, 0.05, (v) => (Math.abs(v) < 0.05 ? 'środek' : v < 0 ? 'niżej' : 'wyżej')), slide('Przechył', 'roll', -15, 15, 0.5, (v) => String(v).replace('.', ',') + '°'), PICK('Przysłona', D.APERTURE, 'f'), toggle('Linie trójpodziału', 'guides')],
+    swiatlo: () => [PICK('Skąd światło?', D.LIGHT, 'light', { why: 1 }), h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: !!s.flip, onchange: (e) => set({ flip: e.target.checked ? 1 : 0 }) }), h('span', {}, 'Z drugiej strony')), PICK('Pora', D.TIME, 'time'), PICK('Kontrast', D.CONTRAST, 'contrast'), toggle('Mgiełka w powietrzu', 'haze'), PICK('Paleta', D.PALETTE, 'palette', { sw: 1 }), toggle('Pokaż paletę w wizjerze', 'tint'), PICK('Faktura obrazu', D.TEXTURE, 'texture')],
+    prompt: () => promptTab(),
+  };
+  function promptTab() {
+    const p = app.p, gen = h('div', { class: 'stack' }), F = (l, k, o) => field(l, s[k], (v) => { set({ [k]: v, preset: s.preset }); regen(); }, o);
+    let pc; const text = () => D.prompt(s, s.model, true);
+    const regen = () => { if (pc) pc.set(text()); }, NOTE = { mj: 'Midjourney lepiej rozumie angielski. Jeśli Twoje opisy są po polsku, poproś najpierw ChatGPT, Gemini lub Claude o tłumaczenie całego promptu. Szary kadr dodaj jako obraz w prompcie, jeśli chcesz zbliżyć kompozycję.', flux: 'Szary kadr podłącz jako mapę głębi lub referencję kompozycji. Opisy po polsku przetłumacz.', ruch: 'Dołącz gotowy obraz, nie szary kadr.', gpt: 'Wyślij razem z szarym kadrem. Dołącz też arkusz postaci, jeśli go masz.', gemini: 'Wyślij razem z szarym kadrem jako pierwszym obrazem.' };
+    const drawG = () => { const img = s.model !== 'ruch' && eng ? clean : undefined; pc = promptCard('Prompt: ' + D.MODELS.find((m) => m[0] === s.model)[1], text(), { image: img, note: NOTE[s.model], open: true, lang: 'en' }); fill(gen, pc); }; drawG();
+    const chars = p?.chars.filter((c) => c.look) || [];
+    return [h('ol', { class: 'way' }, ['Opisz, co się dzieje', 'Weź szary kadr i prompt', 'Wklej wynik, porównaj, popraw'].map((x) => h('li', {}, x))),
+      F('Co widz ma poczuć?', 'feel', { ph: 'że uprzejmość się skończyła', cap: 'none' }), F('Kto to jest?', 'who', { rows: 2, ph: 'np. a tired woman in her late fifties, short grey hair, green work jacket', hint: chars.length ? 'Albo wybierz postać z projektu:' : 'Stały opis wyglądu wpiszesz też na karcie postaci.' }), chars.length > 0 && chips(chars.map((c) => [c.look, c.name]), s.who, (v) => { set({ who: v, preset: s.preset }); show(); }), F('Co robi w tej sekundzie?', 'action', { rows: 2, cap: 'none' }), F('Miejsce własnymi słowami', 'place', { ph: 'puste oznacza opis z wizjera', cap: 'none' }),
+      h('h4', {}, 'Dla którego narzędzia?'), chips(D.MODELS, s.model, (v) => { set({ model: v, preset: s.preset }); drawG(); }), eng && h('div', { class: 'row' }, btn('Pobierz szary kadr', () => host.save('kadr-wizjer.png', host.dataBlob(clean()), 'image/png'), { icon: 'image' }), btn('Który model wybrać?', () => { location.hash = 'poradnik-model'; }, { kind: 'ghost' })), gen, result(),
+      h('section', { class: 'stack' }, h('h3', {}, 'Dla operatora'), F('Nazwa ujęcia', 'title', { ph: 'np. Klucze na stole' }), p && scenes(p.blocks).length > 0 && h('label', { class: 'field' }, h('span', { class: 'lab' }, 'Scena'), h('select', { class: 'inp', onchange: (e) => set({ scene: e.target.value || null, preset: s.preset }) }, h('option', { value: '' }, 'Bez sceny'), scenes(p.blocks).map((x) => h('option', { value: x.id, selected: x.id === s.scene }, `${x.n}. ${x.head.x || 'Bez nagłówka'}`)))), eng && h('div', { class: 'row' }, btn(s.shot ? 'Zapisz zmiany' : 'Zapisz w projekcie', save, { icon: 'check' }), btn('Kopiuj kartę', () => host.copy(D.operatorCard(s, camInfo(), p && s.scene ? sceneName(s.scene) : ''), 'Karta dla operatora jest w schowku.'), { kind: 'soft', icon: 'copy' }), s.shot && btn('Usuń ujęcie', remove, { kind: 'ghost', icon: 'trash' })))];
+  }
+  function result() {
+    const box = h('section', { class: 'stack' });
+    const dr = () => { const clip = h('div', { class: 'clip' }), cmp = aiImg && eng && h('div', { class: 'cmp', style: { '--c': '50%' } }, h('img', { src: aiImg, alt: 'Obraz z AI' }), clip, h('input', { type: 'range', min: 0, max: 100, value: 50, 'aria-label': 'Suwak porównania', oninput: (e) => cmp.style.setProperty('--c', e.target.value + '%') })); if (cmp) clip.append(h('img', { src: clean(), alt: 'Szary kadr' }));
+      fill(box, h('h3', {}, 'Wynik z AI'), aiImg ? [cmp || h('img', { class: 'only', src: aiImg, alt: 'Obraz z AI' }), h('p', { class: 'mute small' }, 'Przesuń suwak: po lewej szary kadr, po prawej wynik.')] : h('p', { class: 'mute' }, 'Wstaw obraz, który udało się wygenerować. Zobaczysz, czy model nie przestawił Ci kamery.'), h('div', { class: 'row' }, btn(aiImg ? 'Podmień obraz' : 'Wstaw obraz', async () => { const f = await readFile('image/*'); if (!f) return; const u = await shrink(f); if (!u) return toast('Nie udało się odczytać obrazu.'); aiImg = u; if (s.shot) await put(`img:${s.shot}:ai`, u); dr(); }, { kind: 'soft', icon: 'image' }), btn('Coś nie gra', () => sheet('Popraw jedną rzecz', () => [h('p', { class: 'mute' }, 'Wklej w tej samej rozmowie, w której powstał obraz. Jedna poprawka na raz.'), D.FIXES.map(([t, x], i) => promptCard(t, x, { image: i === 0 && eng ? clean : undefined, lang: 'en' }))], { full: true }), { kind: 'soft' }))); }; dr(); return box;
+  }
+  async function save() {
+    if (!app.p) return ctx.newProject(() => save()); const p = app.p; let sh = p.shots.find((x) => x.id === s.shot); if (!sh) { sh = { id: uid(), created: Date.now() }; p.shots.push(sh); }
+    const { shot, ...v } = s; Object.assign(sh, { v: { ...v, title: s.title || `Ujęcie ${p.shots.indexOf(sh) + 1}` }, scene: s.scene, card: D.operatorCard({ ...s, title: s.title || `Ujęcie ${p.shots.indexOf(sh) + 1}` }, camInfo(), s.scene ? sceneName(s.scene) : '') }); s.shot = sh.id; s.title = sh.v.title;
+    await put(`img:${sh.id}:3d`, clean()); if (aiImg) await put(`img:${sh.id}:ai`, aiImg); saveProject(); saveState(); show(); toast('Ujęcie jest w projekcie.', ['Lista ujęć', () => { location.hash = 'kadry'; }]);
+  }
+  async function remove() { const p = app.p, id = s.shot; p.shots = p.shots.filter((x) => x.id !== id); s.shot = null; aiImg = null; await del(`img:${id}:3d`); await del(`img:${id}:ai`); saveProject(); saveState(); show(); toast('Ujęcie usunięte.'); }
+  const seg = h('div', { class: 'seg' }), show = () => { const y = panel.scrollTop, same = panel.dataset.t === tab; fill(seg, [['kadr', 'Kadr'], ['kamera', 'Kamera'], ['swiatlo', 'Światło'], ['prompt', 'Prompt']].map(([k, l]) => h('button', { type: 'button', class: tab === k ? 'on' : '', 'aria-pressed': String(tab === k), onclick: () => { tab = k; show(); } }, l))); fill(panel, TABS[tab]()); panel.dataset.t = tab; panel.scrollTop = same ? y : 0; };
+  if (s.shot) { if (!app.p?.shots.some((x) => x.id === s.shot)) s.shot = null; else get(`img:${s.shot}:ai`).then((u) => { if (u) { aiImg = u; if (tab === 'prompt') show(); } }); }
+  if (window.kadrIncoming) { const u = window.kadrIncoming; window.kadrIncoming = null; tab = 'prompt'; shrink(host.dataBlob(u)).then(async (x) => { if (!x) return toast('Nie udało się odczytać obrazu.'); aiImg = x; if (s.shot) await put(`img:${s.shot}:ai`, x); await ready; show(); const im = panel.querySelector('.cmp img, .only'); await im?.decode?.().catch(() => {}); im?.closest('.cmp, .only').parentElement.scrollIntoView({ block: 'start' }); toast('Obraz jest obok szarego kadru.'); }); }
+  show();
+  const cls = h('div', { class: 'labwrap' }, h('div', { class: 'labtop' }, stage, h('div', { class: 'row tight under' }, modeBtn, ibtn('dice', 'Zaskocz mnie', surprise))), h('div', { class: 'labside' }, seg, panel));
+  function surprise() { const r = (l) => l[Math.random() * l.length | 0][0]; set({ size: r(D.SIZE.slice(0, 7)), lens: r(D.LENS), light: r(D.LIGHT), set: r(D.SET), px: +(Math.random() * 1.2 - 0.6).toFixed(2), py: +(Math.random() * 0.9 - 0.6).toFixed(2), azim: Math.random() * 240 - 120 | 0, pitch: Math.random() * 40 - 18 | 0, time: r(D.TIME), palette: r(D.PALETTE) }); show(); }
+  return { head: [btn('Nowy', () => { app.s.lab = { model: s.model, shot: null, scene: focusScene, who: '', action: '', feel: '', place: '', title: '' }; saveState(); ctx.refresh(); }, { kind: 'ghost' }), ibtn('spark', 'Prompty obrazowe', () => library('obraz'))], body: [cls], leave() { dead = true; cancelAnimationFrame(raf); eng?.dispose(); } };
+}
+async function shrink(f) { const u = URL.createObjectURL(f); try { const im = new Image(); im.src = u; await im.decode(); const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(im.width * k), height: Math.round(im.height * k) }); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.88); } catch { return null; } finally { URL.revokeObjectURL(u); } }

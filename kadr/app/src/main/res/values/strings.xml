@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kadr</string>
+    <string name="share_in">Dodaj do Kadru</string>
+    <string name="share_to">Wyślij do…</string>
+    <string name="copied_too">Prompt jest też w schowku. Jeśli aplikacja go pominie, wklej.</string>
+    <string name="saved">Zapisano</string>
+    <string name="not_saved">Plik nie został zapisany</string>
+    <string name="no_app">Brak aplikacji, która to obsłuży</string>
+    <string name="channel">Przypomnienie o pisaniu</string>
+    <string name="remind_title">Co wydarzy się teraz?</string>
+</resources>
