@@ -56,12 +56,13 @@ export async function addProject(p, select = true) {
   if (select) { app.p = p; app.s.cur = p.id; await snapshot(p); } await put('state', app.s);
 }
 export async function selectProject(id) { await flushAll(); app.p = await get('p:' + id); app.s.cur = id; await snapshot(); saveState(); }
-export async function removeProject(id) {
-  const p = await get('p:' + id); clearTimeout(tP); dirty = false;
-  for (const s of p?.shots || []) { await del('img:' + s.id + ':3d'); await del('img:' + s.id + ':ai'); }
-  for (const k of await keys(`s:${id}:`)) await del(k);
+export async function removeProject(id) { // zwraca funkcję, która cofa usunięcie
+  const cur = app.s.cur === id; if (cur) { clearTimeout(tP); dirty = false; } else await flushAll(); // zmiany w innym, otwartym projekcie najpierw na dysk
+  const p = cur ? app.p : await get('p:' + id), at = app.s.list.findIndex((x) => x.id === id), row = app.s.list[at], kept = [];
+  for (const k of [...(await keys(`s:${id}:`)), ...(p?.shots || []).flatMap((s) => [`img:${s.id}:3d`, `img:${s.id}:ai`])]) { const v = await get(k); if (v !== undefined) kept.push([k, v]); await del(k); }
   await del('p:' + id); app.s.list = app.s.list.filter((x) => x.id !== id);
-  if (app.s.cur === id) { app.s.cur = app.s.list[0]?.id || null; app.p = app.s.cur ? await get('p:' + app.s.cur) : null; } await put('state', app.s);
+  if (cur) { app.s.cur = app.s.list[0]?.id || null; app.p = app.s.cur ? await get('p:' + app.s.cur) : null; } await put('state', app.s);
+  return async () => { await flushAll(); await put('p:' + id, p); for (const [k, v] of kept) await put(k, v); app.s.list.splice(at, 0, row); if (cur) { app.p = p; app.s.cur = id; } await put('state', app.s); };
 }
 
 export async function backup() {

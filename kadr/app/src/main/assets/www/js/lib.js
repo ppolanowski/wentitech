@@ -26,30 +26,30 @@ export function icon(name, size = 24) {
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': 'true', class: 'ic' })) s.setAttribute(k, v);
   const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', P[name] || P.more); s.append(p); return s;
 }
-export const btn = (label, onclick, o = {}) => h('button', { type: 'button', class: 'btn ' + (o.kind || ''), onclick, disabled: o.disabled }, o.icon && icon(o.icon, 20), label);
+export const btn = (label, onclick, o = {}) => h('button', { type: 'button', class: 'btn ' + (o.kind || ''), 'data-help': o.help, onclick, disabled: o.disabled }, o.icon && icon(o.icon, 20), label);
 export const ibtn = (name, label, onclick, cls = '') => h('button', { type: 'button', class: 'ibtn ' + cls, 'aria-label': label, title: label, onclick }, icon(name, 22));
 
-export function chips(opts, val, onpick, { multi = false, cls = '' } = {}) {
+export function chips(opts, val, onpick, { multi = false, cls = '', help } = {}) {
   // opts: [[wartość, etykieta, dodatek?]]
   const box = h('div', { class: 'chips ' + cls, role: multi ? 'group' : 'radiogroup' });
   const draw = () => fill(box, opts.map(([v, l, extra]) => {
     const on = multi ? val.includes(v) : val === v;
-    return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), role: multi ? null : 'radio', [multi ? 'aria-pressed' : 'aria-checked']: String(on), onclick: () => { if (multi) val = on ? val.filter((x) => x !== v) : [...val, v]; else val = v; draw(); onpick(val); } }, extra, l);
+    return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'data-help': help?.(v), role: multi ? null : 'radio', [multi ? 'aria-pressed' : 'aria-checked']: String(on), onclick: () => { if (multi) val = on ? val.filter((x) => x !== v) : [...val, v]; else val = v; draw(); onpick(val); } }, extra, l);
   }));
   draw(); box.set = (v) => { val = v; draw(); }; return box;
 }
 export function field(label, value, oninput, o = {}) {
   const el = h(o.rows ? 'textarea' : 'input', { class: 'inp', value: value || '', placeholder: o.ph || '', rows: o.rows, type: o.rows ? null : o.type || 'text', autocapitalize: o.cap || 'sentences', oninput: (e) => { grow(e.target); oninput(e.target.value); } });
   if (o.rows) requestAnimationFrame(() => grow(el));
-  const w = h('label', { class: 'field' }, h('span', { class: 'lab' }, label), o.hint && h('span', { class: 'hint' }, o.hint), el); w.input = el; return w;
+  const w = h('label', { class: 'field', 'data-help': o.help }, h('span', { class: 'lab' }, label), o.hint && h('span', { class: 'hint' }, o.hint), el); w.input = el; return w;
 }
 export function grow(el) { if (el.tagName !== 'TEXTAREA' || !el.isConnected) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
 
 let tt;
-export function toast(msg, action) {
+export function toast(msg, action, ms = action ? 6000 : 2400) {
   document.querySelector('.toast')?.remove(); clearTimeout(tt);
   const el = h('div', { class: 'toast', role: 'status' }, h('span', {}, msg), action && h('button', { type: 'button', onclick: () => { el.remove(); action[1](); } }, action[0]));
-  document.body.append(el); tt = setTimeout(() => el.remove(), action ? 6000 : 2400);
+  document.body.append(el); tt = setTimeout(() => el.remove(), ms);
 }
 
 // Arkusz wysuwany z dołu. Zwraca funkcję zamykającą; Wstecz też zamyka.
@@ -67,7 +67,7 @@ export function sheet(title, build, { onclose, full } = {}) {
 }
 export const closeTop = () => { const c = open[open.length - 1]; if (c) c(); return !!c; };
 export const confirmSheet = (title, text, yes, fn) => sheet(title, (close) => [h('p', {}, text), h('div', { class: 'row end' }, btn('Anuluj', close, { kind: 'ghost' }), btn(yes, () => { close(); fn(); }))]);
-export function menu(title, items) { return sheet(title, (close) => h('div', { class: 'list' }, items.filter(Boolean).map(([ic, l, fn, sub]) => h('button', { type: 'button', class: 'li', onclick: () => { close(); fn(); } }, icon(ic, 22), h('span', {}, l, sub && h('small', {}, sub)))))); }
+export function menu(title, items) { return sheet(title, (close) => h('div', { class: 'list' }, items.filter(Boolean).map(([ic, l, fn, sub, help]) => h('button', { type: 'button', class: 'li', 'data-help': help, onclick: () => { close(); fn(); } }, icon(ic, 22), h('span', {}, l, sub && h('small', {}, sub)))))); }
 
 export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const plural = (n, a, b, c) => { const d = n % 10, s = n % 100; return n === 1 ? a : d >= 2 && d <= 4 && (s < 12 || s > 14) ? b : c; };

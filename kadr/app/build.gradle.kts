@@ -7,8 +7,8 @@ android {
         applicationId = "com.wentitech.kadr"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
     // Stały klucz testowy: dzięki niemu nowsza wersja instaluje się na starszej bez utraty projektów.
     // To nie jest klucz do Google Play. Do sklepu wygeneruj własny i trzymaj go poza repozytorium.

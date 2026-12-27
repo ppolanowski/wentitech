@@ -24,6 +24,7 @@ APK jest podpisany kluczem testowym z repozytorium, żeby kolejne wersje instalo
 npm test                 # silnik scenariusza
 npm run podglad          # aplikacja pod http://localhost:8123
 node tests/app.e2e.cjs   # test w przeglądarce, wymaga podglądu i Playwrighta
+node tests/hold.e2e.cjs  # przytrzymywanie: opisy pojęć i usuwanie projektu
 ./gradlew assembleDebug  # APK, wymaga Android SDK 36
 node tests/phone.cjs     # test APK na emulatorze; czyści dane Kadru na urządzeniu
 ```

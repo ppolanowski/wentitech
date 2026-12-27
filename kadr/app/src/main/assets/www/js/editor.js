@@ -7,6 +7,7 @@ import { setFocus } from './prompts.js';
 const ORDER = ['h', 'a', 'c', 'd', 'p', 't'];
 const EMPTY = { a: 'c', c: 'a', d: 'a', p: 'd', h: 'a', t: 'a', s: 'h', n: 'a' };
 const PH = { h: 'WN. MIEJSCE – PORA', a: 'Co widzimy?', c: 'KTO MÓWI?', d: 'Kwestia', p: 'jak, w dwóch słowach', t: 'CIĘCIE DO:', s: 'AKT', n: 'Notatka dla siebie. Nie trafi do druku.' };
+const SG = { 'WN.': 'wn', 'PL.': 'wn', 'INT.': 'wn', 'EXT.': 'wn', '(OFF)': 'off', '(ZZA KADRU)': 'zzakadru' };
 const TIMES = ['DZIEŃ', 'NOC', 'ŚWIT', 'ZMIERZCH', 'CHWILĘ PÓŹNIEJ'];
 
 export function editor(ctx, goto) {
@@ -14,7 +15,7 @@ export function editor(ctx, goto) {
   if (!p.blocks.length) p.blocks.push(block('h', ''));
   const idx = (id) => p.blocks.findIndex((b) => b.id === id), at = (id) => p.blocks[idx(id)];
   const paper = h('div', { class: 'paper', lang: 'pl' }), scroll = h('div', { class: 'view edit' }, paper);
-  const sug = h('div', { class: 'sug' }), types = h('div', { class: 'types', role: 'toolbar', 'aria-label': 'Rodzaj linijki' }), info = h('button', { type: 'button', class: 'info', onclick: pages });
+  const sug = h('div', { class: 'sug' }), types = h('div', { class: 'types', role: 'toolbar', 'aria-label': 'Rodzaj linijki' }), info = h('button', { type: 'button', class: 'info', 'data-help': 'strony', onclick: pages });
   const dock = h('div', { class: 'dock' }, sug, types);
   const keep = (e) => e.preventDefault(); // nie oddawaj klawiatury przy dotknięciu paska
 
@@ -96,11 +97,11 @@ export function editor(ctx, goto) {
     if (b.t === 'c') l = names().filter((n) => n !== V && n.startsWith(V)).slice(0, 8).map(say).concat(v && !v.includes('(') ? [['(OFF)', () => put(v + ' (OFF)')], ['(ZZA KADRU)', () => put(v + ' (ZZA KADRU)')]] : []);
     else if ((b.t === 'a' || b.t === 'd') && !v) { const o = other(); l = [...(o[1] ? [o[1], o[0]] : o), ...names().filter((n) => !o.includes(n)).slice(0, 4)].map((n) => [n, () => { retype('c'); put(n); enter(); }]); l.push(...pre.map((x) => [x.trim(), () => { retype('h'); put(x); }])); }
     else if (b.t === 'h') { if (!v) l = pre.map((x) => [x.trim(), () => { put(x); suggest(); }]); else if (/[–-]\s*\p{L}*$/u.test(v) || !isHeading(v + ' ')) l = []; const locs = [...new Set(p.blocks.filter((x) => x.t === 'h' && x.id !== cur).map((x) => x.x.replace(/\s*[–-]\s*[^–-]*$/, '')))].filter((x) => x && x !== V && x.startsWith(V)); l.push(...locs.slice(0, 5).map((x) => [x, () => { put(x); suggest(); }])); if (/^\S+\s+\S/.test(v) && !/ [–-] /.test(v)) l.push(...TIMES.map((x) => [x, () => { put(V.replace(/\s*[–-]\s*$/, '') + ' – ' + x); enter(); }])); }
-    fill(sug, l.map(([t, f]) => h('button', { type: 'button', class: 'sg', onpointerdown: keep, onclick: f }, t)));
+    fill(sug, l.map(([t, f]) => h('button', { type: 'button', class: 'sg', 'data-help': SG[t], onpointerdown: keep, onclick: f }, t)));
   }
   function bars() {
     const t = cur && at(cur)?.t; dock.classList.toggle('idle', !hist.length && !redo.length);
-    fill(types, h('div', { class: 'seg scroll' }, ORDER.map((k) => h('button', { type: 'button', class: t === k ? 'on' : '', 'aria-pressed': String(t === k), onpointerdown: keep, onclick: () => retype(k) }, TYPES[k].name))), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Cofnij', disabled: !hist.length, onpointerdown: keep, onclick: () => travel(hist, redo) }, icon('undo', 22)), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Ponów', disabled: !redo.length, onpointerdown: keep, onclick: () => travel(redo, hist) }, icon('redo', 22)), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Schowaj klawiaturę', onclick: leave }, icon('down', 22)));
+    fill(types, h('div', { class: 'seg scroll' }, ORDER.map((k) => h('button', { type: 'button', class: t === k ? 'on' : '', 'data-help': 'typ.' + k, 'aria-pressed': String(t === k), onpointerdown: keep, onclick: () => retype(k) }, TYPES[k].name))), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Cofnij', disabled: !hist.length, onpointerdown: keep, onclick: () => travel(hist, redo) }, icon('undo', 22)), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Ponów', disabled: !redo.length, onpointerdown: keep, onclick: () => travel(redo, hist) }, icon('redo', 22)), h('button', { type: 'button', class: 'ibtn', 'aria-label': 'Schowaj klawiaturę', onclick: leave }, icon('down', 22)));
     suggest();
   }
   paper.addEventListener('click', (e) => {
@@ -115,10 +116,10 @@ export function editor(ctx, goto) {
   function more() {
     const pos = here(), id = cur;
     menu('Edytor', [
-      ['flag', 'Przejdź do sceny', jump], ['eye', 'Podgląd stron', pages], ['plus', 'Wstaw akt lub teaser', () => addAt(pos, block('s', ''))], ['pisz', 'Wstaw notatkę dla siebie', () => addAt(pos, block('n', ''))],
-      ['kadr', 'Zaprojektuj kadr do tej sceny', () => { location.hash = 'kadr'; }], ['blokada', 'Utknięcie w tym miejscu', () => { location.hash = 'blokada'; }],
+      ['flag', 'Przejdź do sceny', jump], ['eye', 'Podgląd stron', pages, null, 'strony'], ['plus', 'Wstaw akt lub teaser', () => addAt(pos, block('s', '')), null, 'typ.s'], ['pisz', 'Wstaw notatkę dla siebie', () => addAt(pos, block('n', '')), null, 'typ.n'],
+      ['kadr', 'Zaprojektuj kadr do tej sceny', () => { location.hash = 'kadr'; }, null, 'kadrsceny'], ['blokada', 'Utknięcie w tym miejscu', () => { location.hash = 'blokada'; }],
       id && at(id) && ['trash', 'Usuń tę linijkę', () => { mark(); const i = idx(id); commit(); drop(id); if (!p.blocks.length) insert(0, [block('a')]); activate((p.blocks[i - 1] || p.blocks[0]).id); touch(); }],
-      ['file', 'Tryb źródła (Fountain)', source, 'Cały scenariusz jako zwykły tekst. Wygodne do dużych przeróbek.'], ['gear', app.s.head === 'int' ? 'Nagłówki: INT. / EXT.' : 'Nagłówki: WN. / PL.', () => { app.s.head = app.s.head === 'int' ? 'pl' : 'int'; saveState(); bars(); toast('Podpowiedzi zmienione na ' + (app.s.head === 'int' ? 'INT. / EXT.' : 'WN. / PL.')); }],
+      ['file', 'Tryb źródła (Fountain)', source, 'Cały scenariusz jako zwykły tekst. Wygodne do dużych przeróbek.', 'zrodlo'], ['gear', app.s.head === 'int' ? 'Nagłówki: INT. / EXT.' : 'Nagłówki: WN. / PL.', () => { app.s.head = app.s.head === 'int' ? 'pl' : 'int'; saveState(); bars(); toast('Podpowiedzi zmienione na ' + (app.s.head === 'int' ? 'INT. / EXT.' : 'WN. / PL.')); }, null, 'wn'],
     ]);
   }
   function jump() { sheet('Sceny', (close) => { const l = scenes(p.blocks); return l.length ? h('div', { class: 'list' }, l.map((s) => h('button', { type: 'button', class: 'li', onclick: () => { close(); reveal(s.id); } }, h('b', { class: 'num' }, String(s.n)), h('span', {}, s.head.x || 'Bez nagłówka', s.head.card?.sum && h('small', {}, s.head.card.sum))))) : h('p', { class: 'mute' }, 'Nie ma jeszcze scen.'); }); }
