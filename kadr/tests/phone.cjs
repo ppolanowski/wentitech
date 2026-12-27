@@ -14,6 +14,7 @@ const focus = () => (sh('dumpsys window').match(/mCurrentFocus=.*/g) || []).join
   const go = async (p, r) => { await p.evaluate((h) => { location.hash = h; }, r); await wait(600); };
 
   start(); let p = await page(); await wait(1500); shot('dzis'); console.log('    WebView ' + (await x(p, 'navigator.userAgent')).match(/Chrome\/[\d.]+/)); step('aplikacja startuje z paczki, bez internetu');
+  { const [W, H] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number), [w, hh, r] = await x(p, '[innerWidth, innerHeight, devicePixelRatio]'), ins = Math.round(H - hh * r); assert.ok(Math.abs(w * r - W) < 6, 'szerokość'); assert.ok(ins > 60 && ins < H * 0.12, `paski systemowe: ${ins} px z ${H}`); console.log(`    ekran ${W}x${H}, na paski systemowe ${ins} px`); step('treść mieści się między paskami systemowymi'); }
   await go(p, 'pisz'); await x(p, `import('/js/store.js').then(async (S) => { S.app.p.blocks = [{ id: 'aa', t: 'a', x: '' }]; await S.flushAll(); location.hash = 'dzis'; setTimeout(() => location.hash = 'pisz', 200); })`).catch(() => {}); await wait(1200);
   const h0 = await x(p, 'innerHeight'); await at(p, '.blk'); await until('klawiatura', () => /mInputShown=true/.test(sh('dumpsys input_method'))); await wait(1200);
   sh('input text "WN.%sPIWNICA"'); sh('input keyevent 66'); sh('input text "Kapie%swoda."'); sh('input keyevent 66'); sh('input text "TOMEK"'); sh('input keyevent 66'); sh('input text "Kto%stam?"'); await wait(1500);
